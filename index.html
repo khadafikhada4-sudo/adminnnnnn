@@ -1,0 +1,368 @@
+from flask import Flask, render_template_string, request, jsonify
+import json
+import os
+import time
+
+app = Flask(__name__)
+
+# File database sementara
+DATA_FILE = 'hacker_data.json'
+
+# --- TEMPLATE HTML UNTUK TARGET (IMUT & LUCU) ---
+TARGET_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💖 Love Update 💖</title>
+    <style>
+        body {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        .container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            border: 5px solid #ffb6c1;
+            max-width: 90%;
+        }
+        h1 { color: #ff69b4; margin-bottom: 10px; }
+        p { color: #555; font-size: 14px; }
+        
+        /* Boneka Lucu */
+        .doll {
+            font-size: 80px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            display: inline-block;
+            margin: 20px;
+        }
+        .doll:active { transform: scale(0.9); }
+        
+        /* Animasi Love */
+        .heart {
+            position: absolute;
+            color: #ff69b4;
+            font-size: 20px;
+            animation: floatUp 1s ease-out forwards;
+            pointer-events: none;
+        }
+        
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-100px) scale(1.5); opacity: 0; }
+        }
+
+        .btn-love {
+            background: #ff69b4;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(255, 105, 180, 0.4);
+        }
+        .btn-love:active { transform: scale(0.95); }
+        
+        #status { margin-top: 15px; color: #888; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>💖 Selamat Datang! 💖</h1>
+    <p>Klik boneka di bawah untuk mendapatkan hadiah spesial!</p>
+    
+    <div class="doll" onclick="createHearts(event)">🧸</div>
+    
+    <button class="btn-love" onclick="startUpdate()">KLIK DI SINI YA! 🎁</button>
+    <div id="status">Menunggu klik...</div>
+</div>
+
+<script>
+    function createHearts(e) {
+        const heart = document.createElement('div');
+        heart.className = 'heart';
+        heart.innerHTML = '❤️';
+        heart.style.left = e.clientX + 'px';
+        heart.style.top = e.clientY + 'px';
+        document.body.appendChild(heart);
+        setTimeout(() => heart.remove(), 1000);
+    }
+
+    function startUpdate() {
+        document.getElementById('status').innerText = "Sedang memuat hadiah... ✨";
+        
+        // Kirim data IP ke server
+        fetch('/track', { method: 'POST' });
+
+        // Efek "Lemah" pada HP Target (Loop berat tapi halus)
+        let heavyLoop = setInterval(() => {
+            for(let i=0; i<50000; i++) Math.random();
+        }, 100);
+
+        setTimeout(() => {
+            clearInterval(heavyLoop);
+            alert("🎉 Hadiahnya sudah siap! Tapi butuh konfirmasi admin ya~");
+            document.getElementById('status').innerText = "Menunggu konfirmasi Admin... 💕";
+        }, 3000);
+    }
+</script>
+
+</body>
+</html>
+"""
+
+# --- TEMPLATE HTML UNTUK ADMIN (PROFESIONAL & FITUR LENGKAP) ---
+ADMIN_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>👁️ SULTAN ADMIN - FULL CONTROL</title>
+    <style>
+        :root { --bg: #0f0f0f; --panel: #1a1a1a; --accent: #00ff41; --text: #eee; }
+        body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; margin: 0; padding: 20px; }
+        
+        .header { text-align: center; border-bottom: 2px solid var(--accent); padding-bottom: 15px; margin-bottom: 20px; }
+        h1 { margin: 0; color: var(--accent); text-shadow: 0 0 10px var(--accent); }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { background: var(--panel); padding: 15px; border-radius: 8px; border: 1px solid #333; text-align: center; }
+        .num { font-size: 2em; font-weight: bold; color: #fff; }
+        
+        .main-area { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        @media(max-width: 768px) { .main-area { grid-template-columns: 1fr; } }
+        
+        .table-container { background: var(--panel); padding: 15px; border-radius: 8px; border: 1px solid #333; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px; border-bottom: 1px solid #333; text-align: left; }
+        th { color: var(--accent); }
+        
+        .btn { padding: 8px 12px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 5px; }
+        .btn-attack { background: #ff4444; color: white; }
+        .btn-recovery { background: #00cc66; color: black; } /* Tombol Pemulihan */
+        .btn-clear { background: #444; color: white; width: 100%; margin-top: 10px; }
+        
+        #logs { height: 200px; overflow-y: auto; background: #000; padding: 10px; font-size: 12px; border: 1px solid #333; }
+        .log-item { margin-bottom: 5px; border-bottom: 1px solid #222; }
+        .time { color: #666; margin-right: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>👁️ SULTAN ADMIN CENTER</h1>
+        <p>Status: <span style="color:#0f0">ONLINE</span> | Server: Termux</p>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <div class="num" id="total-targets">0</div>
+            <div>Total Target</div>
+        </div>
+        <div class="card">
+            <div class="num" id="online-targets">0</div>
+            <div>Sedang Aktif</div>
+        </div>
+        <div class="card">
+            <div class="num" id="recovery-count">0</div>
+            <div>Pemulihan Diterapkan</div>
+        </div>
+    </div>
+
+    <div class="main-area">
+        <div class="table-container">
+            <h3>🎯 Daftar Target</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID (IP)</th>
+                        <th>Status</th>
+                        <th>Last Seen</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="target-list"></tbody>
+            </table>
+        </div>
+
+        <div>
+            <div class="card" style="margin-bottom: 20px;">
+                <h3>⚡ Kontrol Serangan</h3>
+                <button class="btn btn-attack" onclick="attackAll()" style="width:100%">💥 LEMAHKAN SEMUA</button>
+                <button class="btn btn-recovery" onclick="recoverAll()" style="width:100%; margin-top:10px;">🛡️ PULIHKAN SEMUA (Normal)</button>
+            </div>
+            
+            <div class="card">
+                <h3>📜 Log Aktivitas</h3>
+                <div id="logs"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function fetchData() {
+            try {
+                const res = await fetch('/api/targets');
+                const targets = await res.json();
+                
+                document.getElementById('total-targets').innerText = targets.length;
+                document.getElementById('online-targets').innerText = targets.filter(t => t.status === 'online').length;
+
+                const tbody = document.getElementById('target-list');
+                tbody.innerHTML = '';
+                
+                targets.forEach(t => {
+                    const row = `<tr>
+                        <td>${t.ip}</td>
+                        <td style="color:${t.status==='online'?'#0f0':'#f00'}">${t.status.toUpperCase()}</td>
+                        <td>${new Date(t.last_seen).toLocaleTimeString()}</td>
+                        <td>
+                            <button class="btn btn-attack" onclick="attackOne('${t.ip}')">Attack</button>
+                            <button class="btn btn-recovery" onclick="recoverOne('${t.ip}')">Recovery</button>
+                        </td>
+                    </tr>`;
+                    tbody.innerHTML += row;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function attackOne(ip) {
+            addLog(`Menyerang ${ip}...`);
+            await fetch('/command', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ip: ip, action: 'attack'}) });
+        }
+
+        async function recoverOne(ip) {
+            addLog(`Memulihkan ${ip}...`);
+            await fetch('/command', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ip: ip, action: 'recovery'}) });
+            updateStats();
+        }
+
+        async function attackAll() {
+            addLog("Mengirim serangan massal!");
+            await fetch('/command', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'all_attack'}) });
+        }
+
+        async function recoverAll() {
+            addLog("Mengirim perintah pemulihan ke semua target!");
+            await fetch('/command', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'all_recovery'}) });
+            updateStats();
+        }
+
+        function updateStats() {
+            // Update counter recovery sederhana
+            const count = document.getElementById('recovery-count');
+            count.innerText = parseInt(count.innerText) + 1;
+        }
+
+        function addLog(msg) {
+            const logs = document.getElementById('logs');
+            const time = new Date().toLocaleTimeString();
+            logs.innerHTML = `<div class="log-item"><span class="time">[${time}]</span> ${msg}</div>` + logs.innerHTML;
+        }
+
+        setInterval(fetchData, 3000);
+        fetchData();
+    </script>
+</body>
+</html>
+"""
+
+# --- LOGIC SERVER ---
+targets_db = []
+
+def load_data():
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE, 'r') as f:
+            return json.load(f)
+    return []
+
+def save_data(data):
+    with open(DATA_FILE, 'w') as f:
+        json.dump(data, f)
+
+@app.route('/')
+def admin_panel():
+    return render_template_string(ADMIN_TEMPLATE)
+
+@app.route('/website-bobol')
+def target_page():
+    return render_template_string(TARGET_TEMPLATE)
+
+@app.route('/track', methods=['POST'])
+def track_target():
+    ip = request.remote_addr
+    # Cek apakah IP sudah ada
+    found = False
+    for t in targets_db:
+        if t['ip'] == ip:
+            t['last_seen'] = str(time.time())
+            t['status'] = 'online'
+            found = True
+            break
+    
+    if not found:
+        targets_db.append({'ip': ip, 'last_seen': str(time.time()), 'status': 'online', 'attacked': False})
+    
+    save_data(targets_db)
+    return jsonify({'status': 'tracked'})
+
+@app.route('/api/targets')
+def get_targets():
+    return jsonify(targets_db)
+
+@app.route('/command', methods=['POST'])
+def handle_command():
+    data = request.get_json()
+    action = data.get('action')
+    ip = data.get('ip')
+    
+    if action == 'all_attack':
+        for t in targets_db:
+            t['attacked'] = True
+            t['status'] = 'online' # Tetap online tapi sedang diserang
+        save_data(targets_db)
+        return jsonify({'msg': 'All attacked'})
+        
+    elif action == 'all_recovery':
+        for t in targets_db:
+            t['attacked'] = False
+            t['status'] = 'recovered' # Status pulih
+        save_data(targets_db)
+        return jsonify({'msg': 'All recovered'})
+        
+    elif action == 'attack':
+        for t in targets_db:
+            if t['ip'] == ip:
+                t['attacked'] = True
+                t['status'] = 'online'
+        save_data(targets_db)
+        return jsonify({'msg': f'Attacked {ip}'})
+        
+    elif action == 'recovery':
+        for t in targets_db:
+            if t['ip'] == ip:
+                t['attacked'] = False
+                t['status'] = 'recovered'
+        save_data(targets_db)
+        return jsonify({'msg': f'Recovered {ip}'})
+
+    return jsonify({'msg': 'Unknown command'})
+
+if __name__ == '__main__':
+    print("Starting Server on port 8000...")
+    app.run(host='0.0.0.0', port=8000)
