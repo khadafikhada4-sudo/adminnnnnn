@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>👁️ ADMIN CONTROL CENTER</title>
+    <style>
+        body { font-family: monospace; background: #1a1a1a; color: #0f0; padding: 20px; }
+        h1 { border-bottom: 1px solid #0f0; padding-bottom: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 20px; }
+        .img-card { border: 1px solid #0f0; padding: 5px; text-align: center; }
+        .img-card img { width: 100%; height: auto; }
+        .img-card p { font-size: 10px; margin: 5px 0 0; }
+    </style>
+</head>
+<body>
+    <h1>👁️ ADMIN CONTROL CENTER</h1>
+    <p>Status: <span style="color: yellow;">Online</span></p>
+    <button onclick="location.reload()">🔄 Refresh Foto</button>
+    
+    <div class="grid" id="photo-grid">
+        <!-- Foto akan muncul di sini -->
+    </div>
+
+    <script>
+        async function loadPhotos() {
+            const grid = document.getElementById('photo-grid');
+            grid.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const response = await fetch('/photos');
+                const photos = await response.json();
+                
+                grid.innerHTML = '';
+                if (photos.length === 0) {
+                    grid.innerHTML = '<p>Belum ada foto masuk.</p>';
+                    return;
+                }
+                
+                photos.forEach(photo => {
+                    const div = document.createElement('div');
+                    div.className = 'img-card';
+                    div.innerHTML = `
+                        <img src="${photo.url}" alt="Target">
+                        <p>${photo.time}</p>
+                    `;
+                    grid.appendChild(div);
+                });
+            } catch (err) {
+                grid.innerHTML = '<p>Gagal memuat foto.</p>';
+            }
+        }
+        
+        // Load saat halaman dibuka
+        loadPhotos();
+        // Auto refresh setiap 5 detik
+        setInterval(loadPhotos, 5000);
+    </script>
+</body>
+</html>
